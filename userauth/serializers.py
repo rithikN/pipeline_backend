@@ -114,7 +114,7 @@ class EmployeeRegistrationSerializer(serializers.ModelSerializer):
         # user.save()
 
         # Create the Employee instance
-        employee = Employee.objects.create(user_id=user, **employee_data)
+        employee        = Employee.objects.create(user_id=user, **employee_data)
         user_type_found = UserType.objects.get(type_name=validated_data["user_type"].upper())
         # print("line 95", user_type)
         employee.user_type = user_type_found
@@ -232,7 +232,7 @@ class ArtistInfoSerializer(serializers.ModelSerializer):
         Handle updates for the Artist model and its related Employee and User models.
         """
         employee_data = validated_data.pop('employee', None)  # Extract Employee data
-        user_data = employee_data.pop('user', None) if employee_data else None
+        user_data     = employee_data.pop('user', None) if employee_data else None
 
         # Update Artist fields
         for attr, value in validated_data.items():

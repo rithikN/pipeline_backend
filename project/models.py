@@ -93,24 +93,23 @@ class Project(models.Model):
     #     ON_HOLD         = "On Hold"
     #     CANCELLED       = "Cancelled"      
 
-    
-    code = models.CharField(max_length=5, help_text="Project Code")
-    name = models.CharField(max_length=255, help_text="Project Name")
-    description = models.TextField(blank=True, null=True, help_text="Project Description")
-    project_type = models.CharField(max_length=10, choices=ProjectTypes.choices, help_text="Project Type")
+    slug                = models.SlugField(unique=True, blank=True)
+    code                = models.CharField(max_length=5, help_text="Project Code")
+    name                = models.CharField(max_length=255, help_text="Project Name")
+    description         = models.TextField(blank=True, null=True, help_text="Project Description")
+    project_type        = models.CharField(max_length=10, choices=ProjectTypes.choices, help_text="Project Type")
     # status = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Project Status")
-    content_type = models.CharField(max_length=20, choices=ContentTypes.choices, help_text="Project Content Type")
-    client = models.CharField(max_length=255, blank=True, null=True, help_text="Project Client Type")
-    start_date = models.DateField(help_text="Project Start Date")
-    end_date = models.DateField(blank=True, null=True, help_text="Project End Date")
+    content_type        = models.CharField(max_length=20, choices=ContentTypes.choices, help_text="Project Content Type")
+    client              = models.CharField(max_length=255, blank=True, null=True, help_text="Project Client Type")
+    start_date          = models.DateField(help_text="Project Start Date")
+    end_date            = models.DateField(blank=True, null=True, help_text="Project End Date")
     # status = models.CharField(max_length=20, choices=STATUS_CHOICES,default='NOT_YET_STARTED', help_text="Project Status")
-    status = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Project Status")
-    thumbnail = models.ImageField(upload_to='project_thumbnails/', blank=True, null=True, help_text="Project Thumbnail")  # New thumbnail field
-    thumbnail_filepath = models.CharField(max_length=255, null=True, blank=True, help_text="Project Thumbnail FilePath")
-    kitsu_project_slug = models.SlugField(null=True,help_text="Kistu Project slug", editable=False)
-    slug = models.SlugField(unique=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True, editable=False)
-    updated_at = models.DateTimeField(auto_now=True, editable=False)
+    status              = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Project Status")
+    thumbnail           = models.ImageField(upload_to='project_thumbnails/', blank=True, null=True, help_text="Project Thumbnail")  # New thumbnail field
+    thumbnail_filepath  = models.CharField(max_length=255, null=True, blank=True, help_text="Project Thumbnail FilePath")
+    kitsu_project_slug  = models.SlugField(null=True,help_text="Kistu Project slug", editable=False)
+    created_at          = models.DateTimeField(auto_now_add=True, editable=False)
+    updated_at          = models.DateTimeField(auto_now=True, editable=False)
 
     def generate_thumbnail(image_path, thumbnail_path, size=(300, 200)):
         """Generate a thumbnail of the image at image_path."""
@@ -135,16 +134,17 @@ class ProjectConfig(models.Model):
     The ProjectConfig model will store technical specifications for each project.
     This configuration will linked to the Project model via a one to one relationship.
     """
-    project_id = models.OneToOneField(Project, on_delete=models.CASCADE, related_name="config")
-    fps = models.IntegerField(default=24, help_text="Project Frame Per Second Value")  # Frames per second
-    handle = models.IntegerField(default=8, help_text="Project Shot Handle Value")  # Frame handles for lead-in and lead-out
-    resolution_width = models.IntegerField(default=1920, help_text="Project Resolution Width Value")
-    resolution_height = models.IntegerField(default=1080, help_text="Project Resolution Height Value")
-    color_space = models.CharField(max_length=50, default="sRGB", help_text="Project Color Space Value")
-    render_resolution = models.CharField(max_length=50, default="Full HD", help_text="Project Render Resolution Type")
-    aspect_ratio = models.DecimalField(max_digits=4, decimal_places=2, default=1.78, help_text="Project Aspect Ratio")  # e.g., 16:9
+    project_id                           = models.OneToOneField(Project, on_delete=models.CASCADE, related_name="config")
+    fps                                  = models.IntegerField(default=24, help_text="Project Frame Per Second Value")  # Frames per second
+    handle                               = models.IntegerField(default=8, help_text="Project Shot Handle Value")  # Frame handles for lead-in and lead-out
+    resolution_width                     = models.IntegerField(default=1920, help_text="Project Resolution Width Value")
+    resolution_height                    = models.IntegerField(default=1080, help_text="Project Resolution Height Value")
+    color_space                          = models.CharField(max_length=50, default="sRGB", help_text="Project Color Space Value")
+    render_resolution                    = models.CharField(max_length=50, default="Full HD", help_text="Project Render Resolution Type")
+    aspect_ratio                         = models.DecimalField(max_digits=4, decimal_places=2, default=1.78, help_text="Project Aspect Ratio")  # e.g., 16:9
     # Store complex configuration details as JSON
-    additional_settings = models.JSONField(blank=True, null=True, help_text="Project Additional Settings")
+    additional_settings                  = models.JSONField(blank=True, null=True, help_text="Project Additional Settings")
+    supported_dcc_app_file_type_settings = models.JSONField(blank=True, null=True, help_text="Supported DCC APP File Type Settings")
 
     def __str__(self):
         return f"Config for {self.project_id.name}"        
@@ -159,18 +159,18 @@ class Episode(models.Model):
     #                     ('ON_HOLD', 'On Hold'), 
     #                     ('CANCELED', 'Canceled'), 
     #                 ]
-    slug = models.SlugField(unique=True, blank=True)
-    project_id = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="episodes")
+    slug               = models.SlugField(unique=True, blank=True)
+    project_id         = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="episodes")
     kitsu_episode_slug = models.SlugField(unique=True, blank=True, help_text="Kitsu Episode slug", editable=False)
-    episode_number = models.CharField(max_length=10, help_text="Episode Number")
-    title = models.CharField(max_length=255, help_text="Episode Name")
-    description = models.TextField(blank=True, null=True, help_text="Episode Description")
-    start_date = models.DateField(blank=True, null=True, help_text="Episode Start Date")
-    end_date = models.DateField(blank=True, null=True, help_text="Episode End Date")
-    status = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Episode Status")
+    episode_number     = models.CharField(max_length=10, help_text="Episode Number")
+    title              = models.CharField(max_length=255, help_text="Episode Name")
+    description        = models.TextField(blank=True, null=True, help_text="Episode Description")
+    start_date         = models.DateField(blank=True, null=True, help_text="Episode Start Date")
+    end_date           = models.DateField(blank=True, null=True, help_text="Episode End Date")
+    status             = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Episode Status")
     # status = models.CharField(max_length=20, choices=STATUS_CHOICES,default='NOT_YET_STARTED', help_text="Episode Status")
-    # created_at = models.DateTimeField(auto_now_add=True, editable=False)
-    updated_at = models.DateTimeField(auto_now=True, editable=False)
+    created_at         = models.DateTimeField(auto_now_add=True, editable=False)
+    updated_at         = models.DateTimeField(auto_now=True, editable=False)
 
 
     def __str__(self):
@@ -186,21 +186,21 @@ class Sequence(models.Model):
     #                     ('ON_HOLD', 'On Hold'), 
     #                     ('CANCELED', 'Canceled'), 
     #                 ]
-    slug = models.SlugField(unique=True, blank=True)
-    project_id = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='sequences', help_text="Sequence related to the Project")
-    episode_id = models.ForeignKey(Episode, on_delete=models.CASCADE, related_name='sequences', blank=True, null=True, help_text="Sequence related to the Episode")
+    slug                = models.SlugField(unique=True, blank=True)
+    project_id          = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='sequences', help_text="Sequence related to the Project")
+    episode_id          = models.ForeignKey(Episode, on_delete=models.CASCADE, related_name='sequences', blank=True, null=True, help_text="Sequence related to the Episode")
     kitsu_sequence_slug = models.SlugField(unique=True, blank=True, help_text="Kitsu Sequence slug", editable=False)
-    sequence_number = models.CharField(max_length=10, help_text="Sequence Number")
-    title = models.CharField(max_length=255, help_text="Sequence Name")
+    sequence_number     = models.CharField(max_length=10, help_text="Sequence Number")
+    title               = models.CharField(max_length=255, help_text="Sequence Name")
     
-    description = models.TextField(blank=True, null=True, help_text="Sequence Description")
-    start_date = models.DateField(blank=True, null=True, help_text="Sequence Start Date")
-    end_date = models.DateField(blank=True, null=True, help_text="Sequence End Date")
+    description         = models.TextField(blank=True, null=True, help_text="Sequence Description")
+    start_date          = models.DateField(blank=True, null=True, help_text="Sequence Start Date")
+    end_date            = models.DateField(blank=True, null=True, help_text="Sequence End Date")
     
     # status = models.CharField(max_length=20, choices=STATUS_CHOICES,default='NOT_YET_STARTED', help_text="Sequence Status")
-    status = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Sequence Status")
-    created_at = models.DateTimeField(auto_now_add=True, editable=False)
-    updated_at = models.DateTimeField(auto_now=True, editable=False)
+    status              = models.CharField(max_length=20, choices=StatusChoices.choices, default=StatusChoices.NOT_YET_STARTED, help_text="Sequence Status")
+    created_at          = models.DateTimeField(auto_now_add=True, editable=False)
+    updated_at          = models.DateTimeField(auto_now=True, editable=False)
 
     def __str__(self):
         
@@ -391,13 +391,13 @@ class ReferenceFile(models.Model):
 
 
     # Generic foreign key to support multiple assignment levels
-    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
-    object_id = models.SlugField()
-    assigned_level = GenericForeignKey('content_type', 'object_id')
+    content_type        = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id           = models.SlugField()
+    assigned_level      = GenericForeignKey('content_type', 'object_id')
 
-    version = models.PositiveIntegerField(default=1)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    version             = models.PositiveIntegerField(default=1)
+    created_at          = models.DateTimeField(auto_now_add=True)
+    updated_at          = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         if self.file_path:

@@ -71,7 +71,7 @@ class TaskType(models.Model):
     updated_at = models.DateTimeField(auto_now=True, editable=False)
 
     def __str__(self):
-        return f"{self.name} ({self.department_id.name})"
+        return f"{self.description} | {self.name} ({self.department_id.name})"
 
 
 
@@ -128,6 +128,7 @@ class Task(models.Model):
 
     work_directory              = models.CharField(max_length=255, null=True, blank=True, help_text="Task Work Directory where the LOCAL WORK files will be stored")
     ftp_work_directory          = models.CharField(max_length=255, null=True, blank=True, help_text="Task FTP Work Directory where the SERVER WORK files will be stored")
+    server_work_directory       = models.CharField(max_length=255, null=True, blank=True, help_text="Task Server Work Directory where the SERVER WORK files will be stored")
 
     feedback_directory          = models.CharField(max_length=255, null=True, blank=True, help_text="Task Feedback Directory where the LOCAL WORK files will be stored")
     ftp_feedback_directory      = models.CharField(max_length=255, null=True, blank=True, help_text="Task FTP Feedback Directory where the SERVER WORK files will be stored")
@@ -162,10 +163,18 @@ class Task(models.Model):
             print("Generating Task Slug")
             self.slug = slugify(f"{self.name}-{uuid.uuid4().hex[:4]}")
         task_type_formats = []
-        for res in self.task_type_id.file_templates.all():
-            for fmt in res.folder_structure[self.task_type_id.name]["01_work"]["file_format_resolution"]:
-                for key, item in fmt.items():
-                    task_type_formats.append(key)
+
+
+        # for res in self.task_type_id.file_templates.all():
+        #     for fmt in res.folder_structure[self.task_type_id.name]["01_work"]["file_format_resolution"]:
+        #         for key, item in fmt.items():
+        #             task_type_formats.append(key)
+
+
+        task_template = self.task_type_id.file_templates.first()
+        for fmt in task_template.folder_structure[self.task_type_id.name]["01_work"]["file_format_resolution"]:
+            for key, item in fmt.items():
+                task_type_formats.append(key)            
                 # task_type_formats.append(fmt.keys())
         # print(task_type_formats)        
         # task_type_formats = list(fmt.keys() 
@@ -174,7 +183,8 @@ class Task(models.Model):
         #                         ) 
         print(task_type_formats)                                   
         if self.preferred_format and self.preferred_format not in task_type_formats:
-            raise ValueError(f"{self.preferred_format} is not supported for this task.")
+            # raise ValueError(f"Artist: {self.assigned_to.employee_name } having {self.preferred_format} File type App is not supported for this task.")
+            raise ValueError(f"The '{self.preferred_format}' File Type, used by the Artist: {self.assigned_to.employee.employee_name } is not supported for this {self.task_type_id.short_name} Task")
         
         super().save(*args, **kwargs)        
        

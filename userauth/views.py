@@ -3,6 +3,7 @@
 # Create your views here.
 # userauth/views.py
 import gazu
+import platform
 from datetime import datetime
 from django.shortcuts import redirect, get_object_or_404
 from django.db.models.query import QuerySet
@@ -183,7 +184,7 @@ class UserInfoAPIView(APIView):
                         keys_to_copy = ["name", "code", "fps", "ratio", "resolution", "production_type", "start_date", "end_date"]
                         project_data  = {key : project[key] for key in keys_to_copy}  
                         print("line 182------------print project data-----------")
-                        pprint(project_data)  
+                        # pprint(project_data)  
                         
                         project_datainfo     = Project.objects.filter(code=project_data["code"])
                         if project_datainfo.exists():
@@ -278,7 +279,7 @@ class SetupArtistTask(APIView):
 
                     selected_task_status =  selected_task_info["task_status"].get("short_name")
                     # print("line 274", selected_task_status)
-                    if selected_task_status in ["APP"]:
+                    if selected_task_status in ["APP", "rtk_sup", "rtk_dir"]:
                         #find the Approved Record
                         task_type = gazu.task.get_task_by_name(selected_task_info["entity"], selected_task_info["task_type"], client=client)
                         if task_type:
@@ -286,9 +287,15 @@ class SetupArtistTask(APIView):
                             if task_type["last_preview_file_id"]:
                                 last_preview_file_version = gazu.files.get_preview_file(task_type["last_preview_file_id"], client=client)["revision"]
                         # print("line 279", last_preview_file_version)
-                                task_modified = getAndApprovedTheFileRecord(selected_task_info, last_preview_file_version)
+                                # task_modified = getAndApprovedTheFileRecord(selected_task_info, last_preview_file_version)
+                                task_modified = modifyTheFileRecordBasedOnTaskStatus(selected_task_info, last_preview_file_version, selected_task_status)
                     else:
-                        task_created = createModifiedTask(selected_task_info, client=client)
+                        try:
+
+                            task_created = createModifiedTask(selected_task_info, client=client)
+
+                        except Exception as err:
+                            return Response({"error": f"Artist with {str(err)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)    
                     
                     if (isinstance(task_created, Task)):
                         total_task_created.append(task_created)
@@ -303,8 +310,11 @@ class SetupArtistTask(APIView):
 
                         # task_data = TaskSerializer(total_tasks_created_list, many=True).data
                 # if task_data:
-                return Response({"total_new_task_created": len(total_task_created), "total_task_modified": len(total_task_modified), "errors_info" : errors_occured}, 
-                                status=status.HTTP_200_OK)
+                return Response({"total_new_task_created": len(total_task_created), 
+                                 "total_task_modified": len(total_task_modified), 
+                                 "errors_info" : errors_occured}, 
+
+                                 status=status.HTTP_200_OK)
                 # else:
                 # return Response({"error": "Oops Task creation failed", "error_data": errors_occured}, status=status.HTTP_404_NOT_FOUND)
 
@@ -455,30 +465,33 @@ def createModifiedTask(selected_task_info, client):
                             "task"      : task_record.task_type_id.short_name,
 
                         # "version"   : "v000"
-                    }                                 
+                        }                                 
 
-            file_template           = FileTemplate.objects.get(task_type=task_type_obj)
+            file_template          = FileTemplate.objects.get(task_type=task_type_obj, project=task_record.shot.sequence_id.project_id)
             # # context["task_folder"]  = file_template.task_folder_mapping.values()
             context["task_folder"] = file_template.task_folder_mapping[context["task"]]
+
+            system_platform = platform.system().lower()
             # # file_template.generate_path(context, "01_work", "windows", drive_type="server", task_type=context["task"], return_folder_only=False)
             task_record.input_directory          = file_template.generate_path(context, "00_input",    "windows", drive_type="local",   task_type=context["task"], return_folder_only=True)
             task_record.ftp_input_directory      = file_template.generate_path(context, "00_input",    "windows", drive_type="ftp",     task_type=context["task"], return_folder_only=True)
 
-            task_record.work_directory           = file_template.generate_path(context, "01_work",    "windows", drive_type="local",   task_type=context["task"], return_folder_only=True)
-            task_record.ftp_work_directory       = file_template.generate_path(context, "01_work",    "windows", drive_type="ftp",     task_type=context["task"], return_folder_only=True)
+            task_record.work_directory           = file_template.generate_path(context, "01_work",    "windows",        drive_type="local",   task_type=context["task"], return_folder_only=True)
+            task_record.ftp_work_directory       = file_template.generate_path(context, "01_work",    "windows",        drive_type="ftp",     task_type=context["task"], return_folder_only=True)
+            task_record.server_work_directory    = file_template.generate_path(context, "01_work",     system_platform, drive_type="server",  task_type=context["task"], return_folder_only=True)
             # print(task_record.work_directory)
             
-            task_record.preview_directory        = file_template.generate_path(context, "02_preview", "windows", drive_type="local",   task_type=context["task"], return_folder_only=True)
-            task_record.ftp_preview_directory    = file_template.generate_path(context, "02_preview", "windows", drive_type="ftp",     task_type=context["task"], return_folder_only=True)
-            task_record.server_preview_directory = file_template.generate_path(context, "02_preview", "windows", drive_type="server",  task_type=context["task"], return_folder_only=True)
+            task_record.preview_directory        = file_template.generate_path(context, "02_preview", "windows",       drive_type="local",   task_type=context["task"], return_folder_only=True)
+            task_record.ftp_preview_directory    = file_template.generate_path(context, "02_preview", "windows",       drive_type="ftp",     task_type=context["task"], return_folder_only=True)
+            task_record.server_preview_directory = file_template.generate_path(context, "02_preview", system_platform, drive_type="server",  task_type=context["task"], return_folder_only=True)
             
             task_record.feedback_directory       = file_template.generate_path(context, "03_feedback",  "windows", drive_type="local",   task_type=context["task"], return_folder_only=True)
             task_record.ftp_feedback_directory   = file_template.generate_path(context, "03_feedback",  "windows", drive_type="ftp",     task_type=context["task"], return_folder_only=True)
             
             # print(task_record.ftp_work_directory)
             # print(task_record.preview_directory)
-            task_record.local_output_directory   = file_template.generate_path(context, "04_out",  "windows",    drive_type="local",   task_type=context["task"], return_folder_only=True)
-            task_record.ftp_output_directory     = file_template.generate_path(context, "04_out",  "windows",     drive_type="ftp",     task_type=context["task"], return_folder_only=True)
+            task_record.local_output_directory   = file_template.generate_path(context, "04_out",  "windows",  drive_type="local",   task_type=context["task"], return_folder_only=True)
+            task_record.ftp_output_directory     = file_template.generate_path(context, "04_out",  "windows",  drive_type="ftp",     task_type=context["task"], return_folder_only=True)
             
             # print(task_record.ftp_preview_directory)
 
@@ -505,12 +518,15 @@ def createModifiedTask(selected_task_info, client):
 def getDepartment(department_id, client):
     department = gazu.person.get_department(department_id, client=client)
 
+    
+    print("line 518 inside get department", department)
+
     # shot_record = get_object_or_404(Department, kitsu_shot_slug=kitsu_shot_slug_data)
     # department_obj, created = Department.objects.get_or_create(name=department["name"])
     # department_obj = Department.objects.get(name=department["name"])
     department_obj = get_object_or_404(Department, name=department["name"]) 
 
-    print(department_obj)
+    print("line 522 inside get department", department_obj)
 
     return department_obj
 
@@ -518,7 +534,12 @@ def getDepartment(department_id, client):
 def getTaskType(task_type_data, department_obj):
     # selected_task_type = task_type_data
     # tasktype_obj, created =TaskType.objects.get_or_create(name=task_type_data["name"], short_name=task_type_data["short_name"], department_id=department_obj)
+    # print("line 537")
+    # print()
     tasktype_obj = TaskType.objects.get(short_name=task_type_data["short_name"], department_id=department_obj)
+    # print("line 538")
+    # print(tasktype_obj)
+
     # if tasktype_obj:
     return tasktype_obj
     
@@ -534,19 +555,33 @@ def getAssignedArtist(artist_kitsu_data):
     
     # artists_found = Artist.objects.filter(employee__employee_mail__in=artist_employee_mail_list)
 
-    artists_found = Artist.objects.get(employee__employee_mail__in=artist_employee_mail_list)
-    print(artists_found)
-    return artists_found
+    artist_found = Artist.objects.get(employee__employee_mail__in=artist_employee_mail_list)
+    print(artist_found)
+    return artist_found
+
+# def getDCCApptoWorkOnTask(task_type, artist):
+#     task_type_dccapps = DCCApp.objects.filter(task_types=task_type)
+#     artist_dccapp     = artist.dccapps.filter(task_types=task_type)
+
+#     print("line 530")
+#     print("Task_Type",task_type_dccapps)
+#     print("Artist_DCC_Apps", artist_dccapp)
+#     artist_matched_task_type_dccapp = task_type_dccapps.intersection(artist_dccapp)
+#     if artist_matched_task_type_dccapp:
+#         print("line 533")
+#         pprint(artist_matched_task_type_dccapp)
+    
+#     return artist_matched_task_type_dccapp
 
 def getDCCApptoWorkOnTask(task_type, artist):
-    task_type_dccapps = DCCApp.objects.filter(task_types=task_type)
-    artist_dccapp     = artist.dccapps.all()
+    # task_type_dccapps = DCCApp.objects.filter(task_types=task_type)
+    artist_matched_task_type_dccapp  = artist.dccapps.filter(task_types=task_type)
 
-    print("line 530")
-    print("Task_Type",task_type_dccapps)
-    print("Artist_DCC_Apps", artist_dccapp)
-    artist_matched_task_type_dccapp = task_type_dccapps.intersection(artist_dccapp)
-    if artist_matched_task_type_dccapp:
+    # print("line 530")
+    # print("Task_Type",task_type_dccapps)
+    # print("Artist_DCC_Apps", artist_dccapp)
+    # artist_matched_task_type_dccapp = task_type_dccapps.intersection(artist_dccapp)
+    if artist_matched_task_type_dccapp.exists():
         print("line 533")
         pprint(artist_matched_task_type_dccapp)
     
@@ -603,7 +638,7 @@ def check_instance_or_error(return_data, model):
         raise ValueError("The return data is neither a valid model instance nor an error dictionary")       
 
 def getAndApprovedTheFileRecord(selected_task_info, file_preview_version):
-    # print("line 565")
+    print("line 565")
     # pprint(selected_task_info)
 
     # self._task_type = gazu.task.get_task_by_name(self.shot, task_type, client=self.client)
@@ -611,13 +646,68 @@ def getAndApprovedTheFileRecord(selected_task_info, file_preview_version):
     task = Task.objects.filter(kitsu_task_slug=selected_task_info["id"])
     if task.exists():
         task = task.first()
-        file_records = task.file_records.filter(version=file_preview_version, status="WFA")
+        
+        file_records = task.file_records.filter(version=file_preview_version, status__in=["WFA", "published"])
+        print("line 641")
+        print(file_preview_version)
+        print(file_records)
         if file_records.exists():
             file_record = file_records.first()
             file_record.status = "approved"
             file_record.save()
 
-    return task  
+    return task 
+
+def modifyTheFileRecordBasedOnTaskStatus(selected_task_info, file_preview_version, selected_task_status):
+    print("line 565")
+    # pprint(selected_task_info)
+
+    # self._task_type = gazu.task.get_task_by_name(self.shot, task_type, client=self.client)
+    # last_preview_file_version = gazu.files.get_preview_file(self.task_type["last_preview_file_id"], client=self.client)["revision"]
+    task = Task.objects.filter(kitsu_task_slug=selected_task_info["id"])
+    # ["APP", "RTK_SUP", "RTK_DIR"]
+    if task.exists():
+        task = task.first()
+        # print("line 666", selected_task_status)
+        file_records = task.file_records.filter(version=file_preview_version, status__in=["WFA", "published"])
+        # print("line 641")
+        # print(file_preview_version)
+        # print(file_records)
+
+        if file_records.exists():
+
+            for file_record in file_records:
+                if selected_task_status in ["APP"] and file_record.status == "WFA":
+                    file_record.status = "approved"
+                
+                elif selected_task_status in ["rtk_sup", "rtk_dir"] and file_record.status == "published":
+                    file_record.status = "work_in_progress"
+
+                file_record.save()
+
+        # if file_records.exists():
+        #     file_record = file_records.first()
+
+        #     file_record.status = "approved"
+        #     file_record.save()
+        if not task.server_work_directory:
+            context =   {
+                            "project"   : task_record.shot.sequence_id.project_id.code,
+                            "sequence"  : task_record.shot.sequence_id.sequence_number,
+                            "shot"      : task_record.shot.shot_number,
+                            "task"      : task_record.task_type_id.short_name,
+                        }                                 
+
+            file_template                        = FileTemplate.objects.get(task_type=task.task_type_id, project=task.shot.sequence_id.project_id)
+            # # context["task_folder"]  = file_template.task_folder_mapping.values()
+            context["task_folder"]               = file_template.task_folder_mapping[context["task"]]
+
+            system_platform                      = platform.system().lower()
+
+            task_record.server_work_directory    = file_template.generate_path(context, "01_work", system_platform, drive_type="server",  task_type=context["task"], return_folder_only=True)
+            task.save()
+
+    return task       
 
    
 

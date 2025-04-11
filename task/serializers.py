@@ -10,7 +10,7 @@ from DCCApp.models import DCCApp
 from project.serializers import ShotSerializer, ReferenceFileSerializer
 from userauth.serializers import ArtistInfoSerializer
 from .models import TaskType, Task
-from filemanager.models import FileRecord
+from filemanager.models import FileRecord, FileTemplate
 from itertools import chain
 from pprint import pprint
 from userauth.kitsu_service import login_kitsu, logout_kitsu, get_kistu_task_info
@@ -33,13 +33,14 @@ from datetime import datetime
 
 class FileRecordSerializer(serializers.ModelSerializer):
 
-    file_types = {".blend": "Blender / .blend", ".nk": "Nuke/ .nk", ".psd": "AdobePhotoshop / .psd", ".moho": "Moho / .moho"}
-    task_folder = {"BGL": "01_BGL", "PEN": "02_PEN"}
+    # file_types = {".blend": "Blender / .blend", ".nk": "Nuke/ .nk", ".psd": "AdobePhotoshop / .psd", ".moho": "Moho / .moho",  ".tvpp": "TVPaint / .tvpp"}
+    # task_folder = {"BGL": "01_BGL", "PEN": "02_PEN"}
 
-    date            = serializers.SerializerMethodField()
-    version         = serializers.SerializerMethodField()
-    work_detail     = serializers.SerializerMethodField()
-    preview_detail  = serializers.SerializerMethodField()
+    date                         = serializers.SerializerMethodField()
+    version                      = serializers.SerializerMethodField()
+    work_detail                  = serializers.SerializerMethodField()
+    preview_detail               = serializers.SerializerMethodField()
+    # supported_preview_file_types = serializers.SerializerMethodField()
 
 
     def get_date(self, obj):
@@ -51,22 +52,23 @@ class FileRecordSerializer(serializers.ModelSerializer):
     def get_work_detail(self, obj):
 
         data = {}
-        
+        file_types                    =  obj.task_id.shot.sequence_id.project_id.config.supported_dcc_app_file_type_settings
         file_path                     =  Path(obj.file_path).as_posix() if obj.file_path else Path(obj.local_path).as_posix()
         file_name                     =  os.path.basename(file_path) 
         _, extension                  =  os.path.splitext(file_name)
-        data["file_name"]                                   =  file_name
-        data["file_type"]             =  self.file_types[extension]
+        data["file_name"]             =  file_name
+        data["file_type"]             =  file_types[extension]
         
         last_saved_time               =  obj.updated_at
 
         data["last_saved"]            =  last_saved_time.strftime("%d-%m-%Y %I:%M %p")
         data["locked_status"]         =  "Locked" if obj.is_locked else "Unlocked"
         data["work_file"]             =  obj.local_path
-        data["app_executable_path"]   =  self.get_executable_path(obj.task_id.preferred_format)
+        data["app_executable_path"]   =  self.get_executable_path(obj.task_id)
         # data["preview_path"], data["local_preview_path"]    =  self.get_preview_path(obj)
-        data["ftp_path"]              =  obj.ftp_path    
-
+        data["ftp_path"]              =  obj.ftp_path
+        data["preview_formats"]       =  self.get_preview_formats(obj)
+        
         return data
 
     # def get_preview_detail(self, file_record):
@@ -96,10 +98,24 @@ class FileRecordSerializer(serializers.ModelSerializer):
     #         return preview_gen_path, local_preview_gen_path 
 
 
-    def get_executable_path(self, working_format):
-        app = DCCApp.objects.filter(working_format=working_format).first()
-        if app:
+    def get_executable_path(self, task_obj):
+        # app = DCCApp.objects.filter(working_format=working_format).first()
+        working_format, artist_assigned = task_obj.preferred_format, task_obj.assigned_to
+        
+        app = artist_assigned.dccapps.filter(working_format=working_format, task_types=task_obj.task_type_id)
+
+        if app.exists():
+
+            app = app.first()
             return app.executable_path
+        
+        elif not app.exists():
+            
+            app = DCCApp.objects.filter(working_format=working_format, task_types=task_obj.task_type_id).first()
+
+            return app.executable_path     
+        else:
+            return "App Not Found/ Installation not exists"    
 
     def get_preview_detail(self, file_record):
         if not file_record.preview_path:
@@ -165,6 +181,12 @@ class FileRecordSerializer(serializers.ModelSerializer):
                     # if preview_filename in file_record.file_path:
                     #     return preview_file
     
+    def get_preview_formats(self, file_record):
+
+        folder_structure       = file_record.file_template.folder_structure[file_record.task_id.task_type_id.short_name]["02_preview"]
+        file_format_resolution = folder_structure["file_format_resolution"]
+        return file_format_resolution
+
     class Meta:
         model = FileRecord
         fields = ['slug', 'file_path', 'app_name' , 'file_size', 'version', 'status', 'date', 'work_detail', 'preview_detail']
@@ -174,54 +196,122 @@ class FileRecordSerializer(serializers.ModelSerializer):
 
 class TaskSerializer(serializers.ModelSerializer):
     # shot_details = serializers.SerializerMethodField()
-    task_status        = serializers.SerializerMethodField()
-    shot_detail        = serializers.SerializerMethodField()
-    references         = serializers.SerializerMethodField()
-    work_files         = serializers.SerializerMethodField()
-    task_type          = serializers.SerializerMethodField()
-    artist_assigned    = serializers.SerializerMethodField()
-    sequence_name      = serializers.SerializerMethodField()
-    shot_name          = serializers.SerializerMethodField()
-    project_code       = serializers.SerializerMethodField() 
-
+    task_status                     = serializers.SerializerMethodField()
+    shot_detail                     = serializers.SerializerMethodField()
+    references                      = serializers.SerializerMethodField()
+    work_files                      = serializers.SerializerMethodField()
+    task_type                       = serializers.SerializerMethodField()
+    dcc_app                         = serializers.SerializerMethodField()
+    preview_formats                 = serializers.SerializerMethodField()
+    artist_assigned                 = serializers.SerializerMethodField()
+    sequence_name                   = serializers.SerializerMethodField()
+    shot_name                       = serializers.SerializerMethodField()
+    project_code                    = serializers.SerializerMethodField()
+    dependent_tasks_input_location  = serializers.SerializerMethodField()
+    output_tasks_work_location      = serializers.SerializerMethodField()
+    
     class Meta:
         model = Task
-        fields = [  'name', 'slug' ,'task_status', 'task_type', 'sequence_name', 'shot_name', 'project_code', 'start_date', 'end_date', 
+        fields = [  'name', 'slug' ,'task_status', 'task_type', 'dcc_app' ,'sequence_name', 
+                    'shot_name', 'project_code', 'start_date', 'end_date', 'preview_formats',
                     'shot_detail', 'references', 'work_files', 'input_directory', 'ftp_input_directory', 
-                    'work_directory' , 'ftp_work_directory', 'feedback_directory', 'ftp_feedback_directory',
+                    'work_directory' , 'server_work_directory' ,'ftp_work_directory', 'feedback_directory', 'ftp_feedback_directory',
                     'preview_directory', "ftp_preview_directory", "server_preview_directory", 
-                    "ftp_output_directory", 'local_output_directory','artist_assigned']
+                    "ftp_output_directory", 'local_output_directory','artist_assigned', "dependent_tasks_input_location", "output_tasks_work_location"]
 
+    def get_dcc_app(self, task_obj):
+
+        # app = DCCApp.objects.filter(working_format=working_format).first()
+        app = task_obj.assigned_to.dccapps.filter(working_format=task_obj.preferred_format, task_types=task_obj.task_type_id)
+        if app.exists():
+
+            # file_types       =  task_obj.shot.sequence_id.project_id.config.supported_dcc_app_file_type_settings
+            # file_path                     =  Path(obj.file_path).as_posix() if obj.file_path else Path(obj.local_path).as_posix()
+            # file_name                     =  os.path.basename(file_path) 
+            # _, extension                  =  os.path.splitext(file_name)
+            # data["file_name"]             =  file_name
+            # data["file_type"] =  file_types[f".{task_obj.preferred_format}"]
+            app = app.first()
+            if app:
+                return { "app_name": app.name , "app_executable_path": app.executable_path, "output_format": app.output_format} 
+        
+        elif not app.exists():
+            app = DCCApp.objects.filter(working_format=task_obj.preferred_format, task_types=task_obj.task_type_id)
+            if app.exists():
+                app = app.first()
+                return { "app_name": app.name , "app_executable_path": app.executable_path, "output_format": app.output_format}
+
+        else:
+            return "App Not Found/Installation not exists!"
+
+    def get_preview_formats(self, obj):
+        
+        folder_structure       = obj.task_type_id.file_templates.first().folder_structure[obj.task_type_id.short_name]["02_preview"]
+        file_format_resolution = folder_structure["file_format_resolution"]
+        return file_format_resolution
+        
     def get_sequence_name(self, obj):
+        # print("inside get_sequence_name")
         return obj.shot.sequence_id.sequence_number
 
     def get_shot_name(self, obj):
+        # print("inside get_shot_name")
         return obj.shot.shot_number
 
     def get_project_code(self, obj):
+        # print("inside get_project_code")
         return obj.shot.sequence_id.project_id.code 
     
     def get_task_type(self, obj):
-
+        # print("inside get_task_type")
+        
         return obj.task_type_id.name
 
 
+    # def get_task_status(self, obj):
+    #     # print("inside get_task_status")
+    #     # request = self.context.get("request")
+    #     # print(request.user)
+    #     # pprint(dir(request))
+    #     # user=obj.assigned_to.
+    #     # self.artist_email = None
+    #     # self.gazu_token   = None
+    #     # self.client       = None 
+    #     if obj.kitsu_task_slug:
+    #         # if not self.artist_email:
+    #         #     self.artist_email          = obj.assigned_to.employee.employee_mail
+    #         artist_email          = obj.assigned_to.employee.employee_mail
+            
+    #         # if not self.gazu_token or not self.client:
+    #         #     self.gazu_token, self.client   = login_kitsu(self.artist_email)
+    #         gazu_token, client   = login_kitsu(artist_email)    
+    #         # print(gazu_token, client)
+    #         try:
+
+    #             # task_info_from_kitsu = get_kistu_task_info(obj.kitsu_task_slug, client=self.client)
+    #             task_info_from_kitsu = get_kistu_task_info(obj.kitsu_task_slug, client=client)
+    #             # task_info = {}
+    #             # {'name': 'waiting for approval', 'archived': None, 'short_name': 'WFA', 'description': None, 'color': '#FF5722', 'priority': None, 'is_done': False, 'is_artist_allowed': True, 'is_client_allowed': True, 'is_retake': True, 'is_feedback_request': None, 'is_default': False, 'shotgun_id': None, 'for_concept': False, 'id': '63087851-fbb8-432a-a51d-7c3ed4bb5d34', 'created_at': '2020-03-13T04:29:45', 'updated_at': '2022-06-17T06:01:47', 'type': 'TaskStatus'}
+    #             # task_info = task_info_from_kitsu["task_status"]
+    #             obj.status = task_info_from_kitsu["task_status"]
+    #             print(obj.status)
+    #             obj.save()
+            
+    #         except (KeyError, TypeError, ConnectionError, RouteNotFoundException) as e:
+    #             print(f"Error fetching task info for {obj.kitsu_task_slug}: {str(e)}")
+    #             return None
+    #         finally :
+    #             pass
+    #             logout_kitsu(client)
+    #         return obj.status
+    
     def get_task_status(self, obj):
-
-        # request = self.context.get("request")
-        # print(request.user)
-        # pprint(dir(request))
-        # user=obj.assigned_to.
+        
         if obj.kitsu_task_slug:
-            artist_email         = obj.assigned_to.employee.employee_mail
-            gazu_token, client   = login_kitsu(artist_email)
-            # print(gazu_token, client)
+            
             try:
+                task_info_from_kitsu = get_kistu_task_info(obj.kitsu_task_slug, client=self.context.get("client"))
 
-                task_info_from_kitsu = get_kistu_task_info(obj.kitsu_task_slug, client=client)
-                # task_info = {}
-                # {'name': 'waiting for approval', 'archived': None, 'short_name': 'WFA', 'description': None, 'color': '#FF5722', 'priority': None, 'is_done': False, 'is_artist_allowed': True, 'is_client_allowed': True, 'is_retake': True, 'is_feedback_request': None, 'is_default': False, 'shotgun_id': None, 'for_concept': False, 'id': '63087851-fbb8-432a-a51d-7c3ed4bb5d34', 'created_at': '2020-03-13T04:29:45', 'updated_at': '2022-06-17T06:01:47', 'type': 'TaskStatus'}
-                # task_info = task_info_from_kitsu["task_status"]
                 obj.status = task_info_from_kitsu["task_status"]
                 print(obj.status)
                 obj.save()
@@ -229,8 +319,10 @@ class TaskSerializer(serializers.ModelSerializer):
             except (KeyError, TypeError, ConnectionError, RouteNotFoundException) as e:
                 print(f"Error fetching task info for {obj.kitsu_task_slug}: {str(e)}")
                 return None
+            
             finally :
-                logout_kitsu(client)
+                pass
+                
             return obj.status
         
           
@@ -238,13 +330,14 @@ class TaskSerializer(serializers.ModelSerializer):
 
       
     def get_artist_assigned(self, obj):
-        # print("line 79", obj.assign_artist)
+        # print("line 79 inside get_artist_assigned")
         if obj.assigned_to:
+            # print(obj.assigned_to)
             return ArtistInfoSerializer(obj.assigned_to).data
         return None    
     
     def get_shot_detail(self, obj):
-
+        # print("get_shot_detail")
         if obj.shot:
             return ShotSerializer(obj.shot).data
         
@@ -301,11 +394,14 @@ class TaskSerializer(serializers.ModelSerializer):
         return ReferenceFileSerializer(references, many=True).data
 
     def get_work_files(self, obj):
-        file_records = FileRecord.objects.filter(task_id=obj)
+        # print("inside get_work files")
+        exclude_status = []
+        file_records = FileRecord.objects.filter(task_id=obj).exclude(status__in=exclude_status)
         return FileRecordSerializer(file_records, many=True).data
 
 
     def get_combined_references(self, obj):
+        # print("inside get combined references")
         # Initialize combined references
         combined_refs = []
 
@@ -331,7 +427,94 @@ class TaskSerializer(serializers.ModelSerializer):
         return list(set(combined_refs))     
 
     def get_work_directory(self, obj):
+        # print("inside get get_work_directory")
         return obj.work_directory
+
+    def get_dependent_tasks_input_location(self, task_record):
+        file_templates = FileTemplate.objects.filter(project=task_record.shot.sequence_id.project_id)
+        dependent_tasks = []
+        # print("line 388")
+        # print(task_record)
+        for template in file_templates:
+            for folder , data in template.folder_structure[template.task_type.short_name].items():
+                if "00_input" in folder and task_record.task_type_id.short_name in data.get("task"):
+                    # print(template.task_type.short_name, folder)
+                    # print(data["task"])
+                    dependent_tasks.append(template.task_type)
+                    # dependent_tasks.extend(data["task"])
+
+        # print(dependent_tasks)        
+
+
+
+        context =   {
+                        "project"   : task_record.shot.sequence_id.project_id.code,
+                        "sequence"  : task_record.shot.sequence_id.sequence_number,
+                        "shot"      : task_record.shot.shot_number,
+                        # "task"      : task_record.task_type_id.short_name,
+
+                    # "version"   : "v000"
+                    }                                 
+
+        dependent_file_templates   = file_templates.filter(task_type__in=dependent_tasks)
+
+        input_locations =[]
+
+        # print(dependent_file_templates)
+        for file_template in dependent_file_templates:
+
+            task_input_data = {} 
+            context["task"]        = file_template.task_type.short_name
+            context["task_folder"] = file_template.task_folder_mapping[context["task"]]
+            
+            # ftp_input_directory    = file_template.generate_path(context, "00_input", "windows", drive_type="ftp",  task_type=context["task"], return_folder_only=True)
+
+            task_input_data["name"]                = context["task"]
+            
+            task_input_data["ftp_input_directory"] = file_template.generate_path(context, "00_input", "windows", drive_type="ftp",  task_type=context["task"], return_folder_only=True)
+            input_locations.append(task_input_data)
+        
+        return input_locations   
+
+
+    def get_output_tasks_work_location(self, task_record):
+        task_file_template = FileTemplate.objects.filter(project=task_record.shot.sequence_id.project_id, task_type=task_record.task_type_id)
+
+        output_locations = []
+        if task_file_template.exists():
+            task_file_template = task_file_template.first()
+            output_tasks       = task_file_template.folder_structure[task_record.task_type_id.short_name]["04_out"]["task"]
+            # print("line 456")
+
+            # print(output_tasks)
+            if output_tasks:
+                output_file_templates = FileTemplate.objects.filter(project=task_record.shot.sequence_id.project_id, task_type__short_name__in=output_tasks)
+
+                # print("line 460")
+                # print(output_file_templates)
+                if output_file_templates.exists():
+                    context =   {
+                                    "project"   : task_record.shot.sequence_id.project_id.code,
+                                    "sequence"  : task_record.shot.sequence_id.sequence_number,
+                                    "shot"      : task_record.shot.shot_number,
+                                    "extension" : task_record.preferred_format
+                                
+                                }
+                    for file_template in output_file_templates:
+
+                        task_output_data = {}     
+                        
+                        context["task"]                        = file_template.task_type.short_name
+                        context["task_folder"]                 = file_template.task_folder_mapping[context["task"]]
+
+                        task_output_data["name"]               = context["task"]
+
+                        task_output_data["ftp_work_directory"] = file_template.generate_path(context, "01_work", "windows", drive_type="ftp",  task_type=context["task"], return_folder_only=False)
+
+                        output_locations.append(task_output_data)
+
+        return output_locations    
+       
 
 class TaskTypeSerializer(serializers.ModelSerializer):
     class Meta:

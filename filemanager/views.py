@@ -5,6 +5,7 @@ from rest_framework import status
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now
 from .models import FileTemplate, FileRecord
+from userauth.kitsu_service import login_kitsu, KitsuModule, logout_kitsu
 
 from .serializers import (FileTemplateSerializer, FileRecordSerializer, FileCheckoutSerializer, 
                             FileRecordCheckoutSerializer, VersionUpSerializer)
@@ -107,7 +108,7 @@ class FileCheckoutAPIView(APIView):
                 return Response(
                                 FileRecordCheckoutSerializer(file_record).data,
                                 status=status.HTTP_200_OK
-                )
+                                )
             except Exception as e:
                 print(str(e))
                 return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
@@ -128,7 +129,8 @@ class VersionUpAPIView(APIView):
                 print("line 138 Record is Saved...........")
                 
                 # task_serializer = TaskSerializer(new_file_record.task_id, context= {"request": request})
-                task_serializer = TaskSerializer(new_version_up_file_record.task_id, context= {"request": request})
+                gazu_token, client   = login_kitsu(new_version_up_file_record.task_id.assigned_to.employee.employee_mail)
+                task_serializer = TaskSerializer(new_version_up_file_record.task_id, context= {"request": request, "client": client})
                 return Response(task_serializer.data, status=status.HTTP_200_OK)
             print(serializer.errors)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -159,12 +161,13 @@ class PublishFileRecordView(APIView):
             return Response({"error": "File must be approved before publishing."}, status=status.HTTP_400_BAD_REQUEST)
 
         # Update FileRecord status to published
-        file_record.status = "published"
-        file_record.is_locked = True  # Lock the file after publishing
+        file_record.status     = "published"
+        file_record.is_locked  = True  # Lock the file after publishing
         file_record.updated_at = now()
         file_record.save()
 
-        task_serializer = TaskSerializer(file_record.task_id, context= {"request": request})
+        gazu_token, client   = login_kitsu(file_record.task_id.assigned_to.employee.employee_mail)    
+        task_serializer      = TaskSerializer(file_record.task_id, context= {"request": request, "client": client})
         return Response(task_serializer.data, status=status.HTTP_200_OK)    
        
 

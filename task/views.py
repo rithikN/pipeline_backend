@@ -11,7 +11,7 @@ from philmcgiproject.views import BaseCreateAPIView, BaseViewModifyAPIView
 
 from project.models import Project
 from userauth.models import Artist
-from userauth.kitsu_service import login_kitsu, KitsuModule
+from userauth.kitsu_service import login_kitsu, KitsuModule, logout_kitsu
 from .models import Task, TaskType
 from .serializers import TaskSerializer, TaskTypeSerializer,  TaskFilterSerializer, FileRecordSerializer
 from filemanager.models import FileRecord
@@ -101,10 +101,15 @@ class TaskByProjectAndArtistAPIView(APIView):
         artist  = get_object_or_404(Artist,  employee__slug=artist_slug)
 
         # Fetch tasks related to the project and assigned to the artist
-        tasks = Task.objects.filter(shot__sequence_id__project_id=project, assigned_to=artist)
-
+        # tasks = Task.objects.filter(shot__sequence_id__project_id=project, assigned_to=artist).exclude(status__short_name="PUB")
+        tasks = Task.objects.filter(shot__sequence_id__project_id=project, assigned_to=artist).order_by("name")
+        
         # Serialize and return tasks
-        task_serializer = TaskSerializer(tasks, many=True, context= {"request": request})
+        gazu_token, client   = login_kitsu(artist.employee.employee_mail)
+        # print("line 108", gazu_token, client)
+        task_serializer = TaskSerializer(tasks, many=True, context= {"request": request, "client": client})
+        # logout_kitsu(client)
+
         return Response(task_serializer.data, status=status.HTTP_200_OK)
 
 class UploadToKitsuAPIView(APIView):
@@ -129,7 +134,7 @@ class UploadToKitsuAPIView(APIView):
             kp.preview          = request_data.get("preview", None)
         # kp.set_preview_version()
         # kp.preview_version  = request_data.get("preview_version", None)
-        
+        # print(kp)
         return Response({"message": "Kitsu Data Uploaded Successfully", "status": kp._is_preview}, status=status.HTTP_200_OK)
 
 class FetchDataFromKitsuAPIView(APIView):

@@ -32,6 +32,7 @@ from DCCApp.models import DCCApp
 
 
 class DepartmentTypes(models.TextChoices):
+    INPUTS                  =  "Inputs"
     BACKGROUND              =  "Background"
     MODELLING               =  "Modelling"
     TEXTURING               =  "Texturing"
@@ -70,7 +71,7 @@ class Department(models.Model):
     name        = models.CharField(max_length=30, unique=True, choices=DepartmentTypes.choices, help_text="Department Name # E.g., Modeling, Animation")
     description = models.TextField(blank=True, null=True)
     created_at  = models.DateTimeField(auto_now_add=True, editable=False)
-    updated_at  = models.DateTimeField(auto_now=True, editable=False)
+    updated_at  = models.DateTimeField(auto_now=True,     editable=False)
 
     def __str__(self):
         return self.name

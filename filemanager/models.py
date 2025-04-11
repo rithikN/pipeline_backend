@@ -8,6 +8,7 @@ from pathlib import Path
 from pprint import pprint
 import platform
 import uuid
+import re
 
 
 
@@ -83,18 +84,18 @@ class FileTemplate(models.Model):
     """
     FileTemplate defines folder structures, file formats, and platform-specific drive mappings.
     """
-    project          = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="file_templates", help_text="Project associated with the template")
-    task_type        = models.ForeignKey(TaskType, on_delete=models.CASCADE, related_name="file_templates", help_text="Task type associated with the template")
-    folder_structure = models.JSONField(help_text="JSON configuration for folder structure and file formats. Example: { '00_input': {...}, '01_work': {...} }")
+    project             = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="file_templates", help_text="Project associated with the template")
+    task_type           = models.ForeignKey(TaskType, on_delete=models.CASCADE, related_name="file_templates", help_text="Task type associated with the template")
+    folder_structure    = models.JSONField(help_text="JSON configuration for folder structure and file formats. Example: { '00_input': {...}, '01_work': {...} }")
     # drive_mapping = models.JSONField(default=dict,help_text="Platform-specific drive mapping. Example: { 'windows': 'D:/', 'mac': '/Volumes/WorkDrive/' }")
-    drive_mapping           = models.JSONField(default=dict, help_text=(
+    drive_mapping       = models.JSONField(default=dict, help_text=(
                                                                             "Drive mappings for server and local platforms. "
                                                                             "Example: { "
                                                                             "'server': {'windows': 'Z:/server_data'}, "
                                                                             "'local': {'windows': 'D:/local_data', 'mac': '/Volumes/WorkDrive'} "
                                                                             "}"
                                                                          ),)
-    task_folder_mapping     = models.JSONField(default=dict, help_text=(
+    task_folder_mapping = models.JSONField(default=dict, help_text=(
                                                                         "Folder mappings for server and local platforms. "
                                                                         "{'BGL': '01_BGL', 'PEN': '02_PEN'}, "
                                                                         "}"
@@ -190,15 +191,20 @@ class FileTemplate(models.Model):
         :param task_type: The task type (e.g., "task1")
         :return: A string representing the folder path
         """
-        # print(context)
-        # print(folder_key)
-        # print(task_type)
+        # print(f" ------> DEBUG : generate_folder_path : 193")
+        # pprint(context)
+        # pprint(folder_key)
+        # pprint(task_type)
+
         folder_config = self._get_folder_config(task_type, folder_key)
+        # pprint(folder_config)
 
         # Substitute placeholders in the folder path using the provided context
         # print("line 190")
         # pprint(folder_config['folder_path'])
         folder_path = folder_config['folder_path'].format(**context)
+        # pprint(folder_path)
+
         # print(folder_path)
         return folder_path
 
@@ -212,14 +218,23 @@ class FileTemplate(models.Model):
         :param task_type: The task type (e.g., "task1")
         :return: A string representing the full file name (folder + file name)
         """
+        # print(f" ------> DEBUG : generate_file_path : 220")
+        # pprint(context)
+        # pprint(folder_path)
+        # pprint(folder_key)
+        # pprint(task_type)
+
         # print("line 206 inside generate_file_path")
         folder_config = self._get_folder_config(task_type, folder_key)
+        # pprint(folder_config)
 
         # Check if 'version' is in the context, otherwise use a default value like 'v000'
         version = context.get('version', 'v000')  # Default to 'v000' if not present
+        # pprint(version)
 
         # Substitute placeholders in the file name using the provided context
         file_name = folder_config['file_name'].format(version=version, **context)
+        # pprint(file_name)
         
         # Return the file name as we already have the folder path
         return file_name
@@ -239,6 +254,15 @@ class FileTemplate(models.Model):
         """
         # Get platform-specific base path (drive mapping)
         # base_drive = self.drive_mapping.get(platform_key)
+
+        # print(f" ------> DEBUG : generate_path : 249")
+        # pprint(context)
+        # pprint(folder_key)
+        # pprint(platform_key)
+        # pprint(task_type)
+        # pprint(drive_type)
+        # pprint(return_folder_only)
+
         base_drive = self.get_drive_path(platform_key, drive_type)
 
         if not base_drive:
@@ -414,7 +438,8 @@ class FileRecord(models.Model):
     
     department_from_output = models.JSONField(max_length=100, null=True, blank=True, help_text="List of departments contributing to the input file")
     
-    status               = models.CharField(max_length=50, choices=STATUS_CHOICES, default='in_progress', help_text="Status of the file.")
+    status               = models.CharField(max_length=50, choices=STATUS_CHOICES, default='NYC', help_text="Status of the file.")
+    status_message       = models.TextField(null=True, blank=True, help_text="Status Message of the file while Creation/Publish/etc")
     
     app_name             = models.CharField(max_length=100, null=True, blank=True, help_text="Name of the DCC App used (e.g., 'Blender', 'Maya').")
     file_size            = models.IntegerField(null=True, blank=True, help_text="Size of the file in bytes.")
@@ -463,12 +488,15 @@ class FileRecord(models.Model):
         #create a new file path for the next version
         # new_local_path = self.local_path.replace(f"v{self.version:03}", f"v{self.version+1:03}" )
 
+        # kitsu_data["preview_version"] = int(re.search(r'\d+', str(new_local_path.split("_")[-1:])).group())
+        version = int(re.search(r'\d+', str(new_local_path.split("_")[-1:])).group())
 
         new_record  = FileRecord.objects.create(task_id                = self.task_id, 
                                                 file_template          = self.file_template,
                                                 folder_key             = self.folder_key,
                                                 platform               = self.platform, 
-                                                version                = self.version + 1,
+                                                # version                = self.version + 1,
+                                                version                = version,
                                                 status                 = "work_in_progress",
                                                 local_path             = new_local_path,
                                                 app_name               = self.app_name,
@@ -518,16 +546,16 @@ class FileRecord(models.Model):
         if not self.slug:
             self.slug = slugify(f"{self.task_id.name}_{uuid.uuid4().hex[:4]}")
         
-        if not self.file_path:
-            context = {
-                        # 'project_code':         self.task_id.task_type_id.department_id.name,
-                        'project_code'        : self.task_id.shot.sequence_id.project_id.code,
-                        'task_name'           : self.task_id.name,
-                        'scene_name'          : self.task_id.shot.sequence_id.sequence_number,
-                        'task_type_short_name': self.task_id.task_type_id.short_name, 
-                        'shot_name'           : self.task_id.shot.shot_number if self.task_id.shot else '',
-                        'version'             : f"v{self.version:03}",
-                     }
+        # if not self.file_path:
+        #     context = {
+        #                 # 'project_code':         self.task_id.task_type_id.department_id.name,
+        #                 'project_code'        : self.task_id.shot.sequence_id.project_id.code,
+        #                 'task_name'           : self.task_id.name,
+        #                 'scene_name'          : self.task_id.shot.sequence_id.sequence_number,
+        #                 'task_type_short_name': self.task_id.task_type_id.short_name, 
+        #                 'shot_name'           : self.task_id.shot.shot_number if self.task_id.shot else '',
+        #                 'version'             : f"v{self.version:03}",
+        #              }
             # print("data for the path------------")
             # print(context)
             # self.file         
@@ -585,9 +613,10 @@ class FileRecord(models.Model):
     #     return self.slug    
 
     def __str__(self):
+        project_code  = self.task_id.shot.sequence_id.project_id.code
         if self.checked_out_by:
             if self.file_path:
-                return f"SERVER | FileRecord: {os.path.basename(self.file_path)} created | Task: {self.task_id.name} | USER: {self.checked_out_by.employee.employee_name}"
+                return f"SERVER | {project_code} | FileRecord: {os.path.basename(self.file_path)}  created | Task: {self.task_id.name} | USER: {self.checked_out_by.employee.employee_name} | STATUS: {self.status} | VERSION: {self.version} "
             elif self.local_path:
-                return f"LOCAL | FileRecord: {os.path.basename(self.local_path)} created | Task: {self.task_id.name} | USER: {self.checked_out_by.employee.employee_name}"
+                return f"LOCAL  | {project_code} | FileRecord: {os.path.basename(self.local_path)} created | Task: {self.task_id.name} | USER: {self.checked_out_by.employee.employee_name} | STATUS: {self.status} | VERSION: {self.version}"
         return self.slug    
