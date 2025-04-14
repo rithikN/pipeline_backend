@@ -196,19 +196,20 @@ class FileRecordSerializer(serializers.ModelSerializer):
 
 class TaskSerializer(serializers.ModelSerializer):
     # shot_details = serializers.SerializerMethodField()
-    task_status                     = serializers.SerializerMethodField()
-    shot_detail                     = serializers.SerializerMethodField()
-    references                      = serializers.SerializerMethodField()
-    work_files                      = serializers.SerializerMethodField()
-    task_type                       = serializers.SerializerMethodField()
-    dcc_app                         = serializers.SerializerMethodField()
-    preview_formats                 = serializers.SerializerMethodField()
-    artist_assigned                 = serializers.SerializerMethodField()
-    sequence_name                   = serializers.SerializerMethodField()
-    shot_name                       = serializers.SerializerMethodField()
-    project_code                    = serializers.SerializerMethodField()
-    dependent_tasks_input_location  = serializers.SerializerMethodField()
-    output_tasks_work_location      = serializers.SerializerMethodField()
+    task_status                        = serializers.SerializerMethodField()
+    shot_detail                        = serializers.SerializerMethodField()
+    references                         = serializers.SerializerMethodField()
+    work_files                         = serializers.SerializerMethodField()
+    task_type                          = serializers.SerializerMethodField()
+    dcc_app                            = serializers.SerializerMethodField()
+    preview_formats                    = serializers.SerializerMethodField()
+    artist_assigned                    = serializers.SerializerMethodField()
+    sequence_name                      = serializers.SerializerMethodField()
+    shot_name                          = serializers.SerializerMethodField()
+    project_code                       = serializers.SerializerMethodField()
+    dependent_tasks_input_location     = serializers.SerializerMethodField()
+    output_tasks_work_location         = serializers.SerializerMethodField()
+    source_tasks_output_files_location = serializers.SerializerMethodField()
     
     class Meta:
         model = Task
@@ -217,7 +218,7 @@ class TaskSerializer(serializers.ModelSerializer):
                     'shot_detail', 'references', 'work_files', 'input_directory', 'ftp_input_directory', 
                     'work_directory' , 'server_work_directory' ,'ftp_work_directory', 'feedback_directory', 'ftp_feedback_directory',
                     'preview_directory', "ftp_preview_directory", "server_preview_directory", 
-                    "ftp_output_directory", 'local_output_directory','artist_assigned', "dependent_tasks_input_location", "output_tasks_work_location"]
+                    "ftp_output_directory", 'local_output_directory','artist_assigned', "dependent_tasks_input_location", "output_tasks_work_location", "source_tasks_output_files_location"]
 
     def get_dcc_app(self, task_obj):
 
@@ -515,6 +516,45 @@ class TaskSerializer(serializers.ModelSerializer):
 
         return output_locations    
        
+
+    def get_source_tasks_output_files_location(self, task_record):
+        task_file_template = FileTemplate.objects.filter(project=task_record.shot.sequence_id.project_id, task_type=task_record.task_type_id)
+        print(task_file_template)
+        source_locations = []
+        if task_file_template.exists():
+            task_file_template = task_file_template.first()
+            input_tasks        = task_file_template.folder_structure[task_record.task_type_id.short_name]["00_input"]["task"]
+            pprint(input_tasks)
+
+            # print(output_tasks)
+            if input_tasks:
+                input_file_templates = FileTemplate.objects.filter(project=task_record.shot.sequence_id.project_id, task_type__short_name__in=input_tasks)
+
+                # print("line 533")
+                # print(input_file_templates)
+                if input_file_templates.exists():
+                    context =   {
+                                    "project"   : task_record.shot.sequence_id.project_id.code,
+                                    "sequence"  : task_record.shot.sequence_id.sequence_number,
+                                    "shot"      : task_record.shot.shot_number,
+                                    # "extension" : task_record.preferred_format
+                                
+                                }
+                    for file_template in input_file_templates:
+                        # print("line 544", file_template)    
+                        task_output_data = {}     
+                        
+                        context["task"]                        = file_template.task_type.short_name
+                        context["task_folder"]                 = file_template.task_folder_mapping[context["task"]]
+
+                        task_output_data["name"]               = context["task"]
+
+                        task_output_data["ftp_output_directory"]    = file_template.generate_path(context, "04_out", "windows", drive_type="ftp",  task_type=context["task"],   return_folder_only=True)
+                        task_output_data["local_output_directory"]  = file_template.generate_path(context, "04_out", "windows", drive_type="local",  task_type=context["task"], return_folder_only=True)
+                        source_locations.append(task_output_data)
+
+        return source_locations
+
 
 class TaskTypeSerializer(serializers.ModelSerializer):
     class Meta:

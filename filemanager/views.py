@@ -77,12 +77,14 @@ class CreateFileRecordAPIView(APIView):
     """
 
     def post(self, request, *args, **kwargs):
+        # pprint(request.data)
         serializer = FileRecordSerializer(data=request.data)
         try:
             if serializer.is_valid():
                 # print("line 81",serializer.is_valid())
                 file_record     = serializer.save()
-                task_serializer = TaskSerializer(file_record.task_id, context= {"request": request})
+                gazu_token, client   = login_kitsu(file_record.task_id.assigned_to.employee.employee_mail)
+                task_serializer = TaskSerializer(file_record.task_id, context= {"request": request, "client": client})
                 # print("line 81")
                 # pprint(task_serializer.data)
                 return Response(task_serializer.data, status=status.HTTP_200_OK)
@@ -90,7 +92,7 @@ class CreateFileRecordAPIView(APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         except Exception as error:
             
-            # print("line 104", str(error))
+            print("line 104", str(error))
             return Response({"message": str(error)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 

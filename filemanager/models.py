@@ -438,8 +438,7 @@ class FileRecord(models.Model):
     
     department_from_output = models.JSONField(max_length=100, null=True, blank=True, help_text="List of departments contributing to the input file")
     
-    status               = models.CharField(max_length=50, choices=STATUS_CHOICES, default='NYC', help_text="Status of the file.")
-    status_message       = models.TextField(null=True, blank=True, help_text="Status Message of the file while Creation/Publish/etc")
+    status               = models.CharField(max_length=50, choices=STATUS_CHOICES, default='in_progress', help_text="Status of the file.")
     
     app_name             = models.CharField(max_length=100, null=True, blank=True, help_text="Name of the DCC App used (e.g., 'Blender', 'Maya').")
     file_size            = models.IntegerField(null=True, blank=True, help_text="Size of the file in bytes.")
